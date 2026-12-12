@@ -36,6 +36,16 @@ A_sym = sp_sym.Matrix(A).applyfunc(sp_sym.nsimplify)
 b_sym = sp_sym.Matrix(b).applyfunc(sp_sym.nsimplify)
 Ab_sym = A_sym.row_join(b_sym)
 
+nama_titik = ["A", "B", "C", "D"]
+nama_q = ["q1", "q2", "q3", "q4"]
+
+
+def basis_df(vecs, kolom, index):
+  """Ubah daftar vektor sympy menjadi tabel angka (satu vektor per kolom)."""
+  M = np.hstack([np.array(v, dtype=float).reshape(-1, 1) for v in vecs])
+  return pd.DataFrame(M, columns=kolom, index=index)
+
+
 # ==========================================
 # SIDEBAR: RINGKASAN MODEL & PARAMETER t
 # ==========================================
@@ -105,13 +115,18 @@ with tabs[0]:
   c1, c2, c3 = st.columns(3)
   c1.metric("Rank(A)", rank_A)
   c2.metric("Dimensi Col(A)", len(col_basis))
-  c3.metric("Status Kolom", "Bergantung Linier" if rank_A < A.shape[1] else "Bebas Linier")
+  c3.metric("Jumlah Kolom", A.shape[1])
+  if rank_A < A.shape[1]:
+    st.info(f"Kolom A **bergantung linier** (rank {rank_A} < {A.shape[1]} kolom).")
+  else:
+    st.info("Kolom A **bebas linier**.")
 
   st.markdown("**Bentuk Eselon Baris Tereduksi (RREF) dari $A$:**")
   st.code(sp_sym.pretty(rref_A))
   st.write(f"**Kolom pivot:** {[i + 1 for i in pivots_A]} (kolom ke-4 bebas)")
   st.write("**Relasi kolom:** $a_1 + a_2 + a_3 + a_4 = 0$")
-  st.write("**Basis ruang kolom Col(A):**", [list(v) for v in col_basis])
+  st.markdown("**Basis ruang kolom Col(A)** (kolom pivot, satu vektor per kolom):")
+  st.dataframe(basis_df(col_basis, [f"a{i + 1}" for i in pivots_A], nama_titik))
 
 # --- TAB 2 ---
 with tabs[1]:
@@ -124,7 +139,8 @@ with tabs[1]:
   st.latex(
       r"q = \begin{bmatrix} 50 \\ 50 \\ 30 \\ 0 \end{bmatrix} + t \begin{bmatrix} 1 \\ 1 \\ 1 \\ 1 \end{bmatrix}"
   )
-  st.write("**Basis ruang null N(A):**", [list(v) for v in null_basis])
+  st.markdown("**Basis ruang null N(A):**")
+  st.dataframe(basis_df(null_basis, [f"n{i + 1}" for i in range(len(null_basis))], nama_q))
   st.info(
       "**Makna fisik ruang null:** Aliran sirkulasi tertutup searah jarum jam "
       "sebesar $t$ pada keempat pipa tanpa mengubah selisih masuk-keluar di "
@@ -208,13 +224,12 @@ with tabs[5]:
       f"**Rank(T) + Nullity(T) = {rank_A} + {len(null_basis)} = {rank_A + len(null_basis)}**"
   )
   st.latex(r"\text{Dimensi ruang asal } \mathbb{R}^4 = 4")
-  st.write(
-      "**Kernel $T = N(A)$:** span", [list(np.array(v, dtype=float).flatten()) for v in null_basis]
+  st.markdown("**Kernel $T = N(A)$** (basis, satu vektor per kolom):")
+  st.dataframe(basis_df(null_basis, [f"n{i + 1}" for i in range(len(null_basis))], nama_q))
+  st.markdown(
+      "**Range $T = Col(A)$** (basis): semua $y$ dengan $y_1+y_2+y_3+y_4 = 0$"
   )
-  st.write(
-      "**Range $T = Col(A)$:** span", [list(v) for v in col_basis],
-      "→ semua $y$ dengan $y_1+y_2+y_3+y_4 = 0$",
-  )
+  st.dataframe(basis_df(col_basis, [f"a{i + 1}" for i in pivots_A], nama_titik))
   st.write(f"**Jumlah $b$ = {b.sum():.1f}** → $b$ berada di Range $T$ (sistem konsisten).")
   st.write("**$T(1, 1, 1, 1)$:**", A @ np.ones(4))
   st.write("**$T(50, 50, 30, 0)$:**", A @ np.array([50.0, 50.0, 30.0, 0.0]))
@@ -244,7 +259,11 @@ with tabs[6]:
   )
   nnz_L = int(np.count_nonzero(np.tril(L_lu, -1)))
   nnz_U = int(np.count_nonzero(U_lu))
+  pola_lu = (np.tril(L_lu, -1) != 0) | (U_lu != 0)
+  fill_baru = int(np.sum(pola_lu & (A == 0)))
+  jadi_nol = int(np.sum((A != 0) & ~pola_lu))
   st.info(
       f"LU: entri tak nol L (di bawah diagonal) = {nnz_L}, U = {nnz_U}, total {nnz_L + nnz_U} "
-      f"dibanding A = {nnz} (selisih {nnz_L + nnz_U - nnz} entri akibat fill-in)."
-    )
+      f"dibanding A = {nnz}. Fill-in: {fill_baru} entri baru, {jadi_nol} entri A menjadi 0 "
+      f"(bersih {nnz_L + nnz_U - nnz:+d})."
+  )
