@@ -14,7 +14,7 @@ st.set_page_config(
 st.title("Dashboard Solusi SPL: Aliran Air pada Jaringan Pipa Cincin (4x4)")
 st.markdown(
     "Pemodelan keseimbangan aliran air pada titik **A, B, C, D** dengan debit "
-    "pipa $q_1$ (A→B), $q_2$ (B→C), $q_3$ (C→D), dan $q_4$ (D→A)[cite: 34]."
+    "pipa $q_1$ (A→B), $q_2$ (B→C), $q_3$ (C→D), dan $q_4$ (D→A)."
 )
 
 # ==========================================
@@ -75,13 +75,11 @@ with c_top1:
   st.markdown("**Matriks Koefisien $A$ (4x4):**")
   st.dataframe(
       pd.DataFrame(A, columns=["q1", "q2", "q3", "q4"], index=["A", "B", "C", "D"]),
-      use_container_width=True,
   )
 with c_top2:
   st.markdown("**Vektor Pasokan $b$:**")
   st.dataframe(
       pd.DataFrame(b, columns=["b"], index=["A", "B", "C", "D"]),
-      use_container_width=True,
   )
 
 # ==========================================
@@ -107,7 +105,7 @@ with tabs[0]:
   c1, c2, c3 = st.columns(3)
   c1.metric("Rank(A)", rank_A)
   c2.metric("Dimensi Col(A)", len(col_basis))
-  c3.metric("Status Kolom", "Bergantung Linier")
+  c3.metric("Status Kolom", "Bergantung Linier" if rank_A < A.shape[1] else "Bebas Linier")
 
   st.markdown("**Bentuk Eselon Baris Tereduksi (RREF) dari $A$:**")
   st.code(sp_sym.pretty(rref_A))
@@ -120,7 +118,8 @@ with tabs[1]:
   st.subheader("2. Konsistensi, Basis Ruang Null, Solusi Umum & Rentang $t$")
   rank_Ab = Ab_sym.rank()
   null_basis = A_sym.nullspace()
-  st.write(f"**Rank(A) = {rank_A}** dan **Rank([A | b]) = {rank_Ab}** → **Konsisten**.")
+  status = "Konsisten" if rank_A == rank_Ab else "Tidak konsisten"
+  st.write(f"**Rank(A) = {rank_A}** dan **Rank([A | b]) = {rank_Ab}** → **{status}**.")
 
   st.latex(
       r"q = \begin{bmatrix} 50 \\ 50 \\ 30 \\ 0 \end{bmatrix} + t \begin{bmatrix} 1 \\ 1 \\ 1 \\ 1 \end{bmatrix}"
@@ -177,13 +176,24 @@ with tabs[3]:
 with tabs[4]:
   st.subheader("5. Nilai Eigen, Vektor Eigen & Diagonalisasi")
   evals, evecs = np.linalg.eig(A)
+  def fmt_c(z):
+    z = complex(z)
+    re, im = round(z.real, 4) + 0.0, round(z.imag, 4) + 0.0
+    return f"{re}" if im == 0 else f"{re} {'+' if im > 0 else '-'} {abs(im)}i"
+
   df_eig = pd.DataFrame(
       {
-          "Eigenvalue (λ)": np.round(evals, 4),
-          "Eigenvector (kolom)": [list(np.round(evecs[:, i], 4)) for i in range(4)],
+          "Eigenvalue (λ)": [fmt_c(v) for v in evals],
+          "Eigenvector (kolom)": [
+              "(" + ", ".join(fmt_c(z) for z in evecs[:, i]) + ")" for i in range(4)
+          ],
       }
   )
-  st.dataframe(df_eig, use_container_width=True)
+  st.dataframe(df_eig)
+  st.caption(
+      "Hasil analitis: λ = 0, 2, 1+i, 1−i. Vektor eigen dari NumPy sudah dinormalkan "
+      "(panjang 1), jadi skalanya berbeda dari (1, 1, 1, 1) dkk. di laporan."
+  )
   D = np.diag(evals)
   P_inv = np.linalg.inv(evecs)
   st.write(
@@ -198,6 +208,14 @@ with tabs[5]:
       f"**Rank(T) + Nullity(T) = {rank_A} + {len(null_basis)} = {rank_A + len(null_basis)}**"
   )
   st.latex(r"\text{Dimensi ruang asal } \mathbb{R}^4 = 4")
+  st.write(
+      "**Kernel $T = N(A)$:** span", [list(np.array(v, dtype=float).flatten()) for v in null_basis]
+  )
+  st.write(
+      "**Range $T = Col(A)$:** span", [list(v) for v in col_basis],
+      "→ semua $y$ dengan $y_1+y_2+y_3+y_4 = 0$",
+  )
+  st.write(f"**Jumlah $b$ = {b.sum():.1f}** → $b$ berada di Range $T$ (sistem konsisten).")
   st.write("**$T(1, 1, 1, 1)$:**", A @ np.ones(4))
   st.write("**$T(50, 50, 30, 0)$:**", A @ np.array([50.0, 50.0, 30.0, 0.0]))
 # --- TAB 7 ---
@@ -209,7 +227,7 @@ with tabs[6]:
     st.markdown("**Matriks $L$:**")
     st.dataframe(pd.DataFrame(np.round(L_lu, 4)))
   with c_lu2:
-    st.markdown("**Matriks $U$ (perhatikan $U_{3,3} = 0$ sebagai pivot nol):**")
+    st.markdown("**Matriks $U$ (perhatikan $U_{4,4} = 0$ sebagai pivot nol):**")
     st.dataframe(pd.DataFrame(np.round(U_lu, 4)))
 
   _, S_svd, _ = np.linalg.svd(A)
@@ -224,3 +242,9 @@ with tabs[6]:
       f"Elemen tak nol (NNZ): **{nnz}/16** (kepadatan 50%) | "
       f"Memori Dense: **{A.nbytes} byte** | Memori CSR: **{csr_bytes} byte**."
   )
+  nnz_L = int(np.count_nonzero(np.tril(L_lu, -1)))
+  nnz_U = int(np.count_nonzero(U_lu))
+  st.info(
+      f"LU: entri tak nol L (di bawah diagonal) = {nnz_L}, U = {nnz_U}, total {nnz_L + nnz_U} "
+      f"dibanding A = {nnz} (selisih {nnz_L + nnz_U - nnz} entri akibat fill-in)."
+    )
